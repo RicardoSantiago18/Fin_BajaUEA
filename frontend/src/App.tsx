@@ -1,14 +1,39 @@
 import Movimentacoes from "./pages/Movimentacoes";
-import { monthlyFlow, expensesByArea, recentTransactions, summary } from "./data/mockFinance";
+import { useEffect, useMemo, useState } from "react";
+import { API_URL, createDashboardData, type Movimentacao } from "./data/dashboardData";
 import "./App.css";
 
 const currency = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 
-const maxFlow = Math.max(...monthlyFlow.flatMap((item) => [item.income, item.expenses]));
-const budgetUsage = Math.round((summary.expenses / summary.budget) * 100);
 
 function App() {
+  const [records, setRecords] = useState<Movimentacao[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const { summary, monthlyFlow, expensesByArea, recentTransactions } = useMemo(() => createDashboardData(records), [records]);
+  const maxFlow = Math.max(1, ...monthlyFlow.flatMap((item) => [item.income, item.expenses]));
+
+  useEffect(() => {
+    if (window.location.pathname === "/movimentacoes") return;
+    const controller = new AbortController();
+    async function refresh() {
+      setLoading(true);
+      try {
+        const response = await fetch(`${API_URL}/api/movimentacoes`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Não foi possível consultar os lançamentos.");
+        setRecords((await response.json()) as Movimentacao[]);
+        setError("");
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Erro ao consultar a API.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void refresh();
+    return () => controller.abort();
+  }, []);
+
   if (window.location.pathname === "/movimentacoes") return <Movimentacoes />;
   return (
     <div className="app-shell">
@@ -23,13 +48,13 @@ function App() {
           <a className="nav-item" href="/movimentacoes"><span aria-hidden="true">↔</span> Movimentações</a>
           <span className="nav-item unavailable" title="Disponível em breve"><span aria-hidden="true">▤</span> Relatórios <small>Em breve</small></span>
         </nav>
-        <div className="sidebar-bottom"><span className="online-dot" /> Protótipo de demonstração</div>
+        <div className="sidebar-bottom"><span className="online-dot" /> Armazenamento local</div>
       </aside>
 
       <main className="main-content">
         <header className="topbar">
           <span className="breadcrumb">Financeiro <span>/</span> Visão geral</span>
-          <span className="mock-pill">● Dados demonstrativos</span>
+          <span className="mock-pill">● Dados do SQLite</span>
         </header>
 
         <section className="page-heading">
@@ -38,9 +63,11 @@ function App() {
             <h1>Visão geral financeira</h1>
             <p>Acompanhe os principais indicadores do ciclo da equipe.</p>
           </div>
-          <span className="cycle-label">Ciclo 2026 <span aria-hidden="true">▾</span></span>
+          <span className="cycle-label">Últimos 6 meses <span aria-hidden="true">▾</span></span>
         </section>
 
+        {error && <p className="dashboard-alert" role="alert">{error} Inicie o backend FastAPI e recarregue a página.</p>}
+        {loading && <p className="dashboard-alert" role="status">Carregando movimentações...</p>}
         <section className="metrics" aria-label="Indicadores financeiros">
           <article className="metric-card">
             <div className="metric-header"><span>Receitas totais</span><span className="metric-symbol income-symbol">↗</span></div>
@@ -65,7 +92,7 @@ function App() {
               <div><h2>Fluxo financeiro</h2><p>Comparativo mensal de receitas e despesas</p></div>
               <div className="legend"><span><i className="dot yellow" /> Receitas</span><span><i className="dot dark" /> Despesas</span></div>
             </div>
-            <div className="bar-chart" role="img" aria-label="Gráfico de barras comparando receitas e despesas mensais de maio a outubro de 2026">
+            <div className="bar-chart" role="img" aria-label="Gráfico de barras comparando receitas e despesas nos últimos seis meses">
               {monthlyFlow.map((item) => (
                 <div className="month" key={item.month}>
                   <div className="bar-pair">
@@ -80,6 +107,7 @@ function App() {
           <article className="panel areas-panel">
             <div className="panel-heading"><div><h2>Despesas por área</h2><p>Distribuição dos gastos do ciclo</p></div></div>
             <div className="area-list">
+              {expensesByArea.length === 0 && <p className="empty-dashboard">Nenhuma despesa registrada.</p>}
               {expensesByArea.map((area) => (
                 <div className="area-row" key={area.name}>
                   <div className="area-info"><span>{area.name}</span><strong>{currency(area.amount)}</strong></div>
@@ -92,23 +120,20 @@ function App() {
 
         <section className="bottom-grid">
           <article className="panel table-panel">
-            <div className="panel-heading"><div><h2>Últimas movimentações</h2><p>Registros mais recentes do período</p></div><span className="muted-tag">Exemplo</span></div>
+            <div className="panel-heading"><div><h2>Últimas movimentações</h2><p>Registros mais recentes do período</p></div><span className="muted-tag">SQLite</span></div>
             <div className="table-scroll"><table>
               <thead><tr><th>Descrição</th><th>Área</th><th>Data</th><th>Valor</th></tr></thead>
               <tbody>{recentTransactions.map((entry) => (
                 <tr key={entry.id}><td>{entry.name}</td><td>{entry.area}</td><td>{entry.date}</td><td className={entry.amount > 0 ? "positive" : "negative"}>{entry.amount > 0 ? "+" : "−"} {currency(Math.abs(entry.amount))}</td></tr>
               ))}</tbody>
-            </table></div>
+            </table>{recentTransactions.length === 0 && <p className="empty-dashboard">Nenhuma movimentação cadastrada ainda.</p>}</div>
           </article>
           <article className="panel budget-panel">
-            <div className="panel-heading"><div><h2>Orçamento do ciclo</h2><p>Acompanhamento do limite estimado</p></div></div>
-            <div className="budget-value">{budgetUsage}% <span>utilizado</span></div>
-            <div className="budget-track"><div style={{ width: `${budgetUsage}%` }} /></div>
-            <div className="budget-breakdown"><span>Utilizado <strong>{currency(summary.expenses)}</strong></span><span>Previsto <strong>{currency(summary.budget)}</strong></span></div>
-            <p className="budget-note">Valores ilustrativos até a definição do orçamento real.</p>
+            <div className="panel-heading"><div><h2>Orçamento do ciclo</h2><p>Configuração futura</p></div></div>
+            <p className="empty-dashboard">Ainda não definimos um orçamento por ciclo. Quando essa funcionalidade for implementada, os valores aparecerão aqui.</p>
           </article>
         </section>
-        <footer>Fin Baja UEA · Dashboard demonstrativo · Nenhum dado financeiro real foi utilizado</footer>
+        <footer>Fin Baja UEA · Indicadores calculados com movimentações do SQLite local</footer>
       </main>
     </div>
   );
