@@ -1,3 +1,4 @@
+import Movimentacoes from "./pages/Movimentacoes";
 import { monthlyFlow, expensesByArea, recentTransactions, summary } from "./data/mockFinance";
 import "./App.css";
 
@@ -8,6 +9,7 @@ const maxFlow = Math.max(...monthlyFlow.flatMap((item) => [item.income, item.exp
 const budgetUsage = Math.round((summary.expenses / summary.budget) * 100);
 
 function App() {
+  if (window.location.pathname === "/movimentacoes") return <Movimentacoes />;
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -18,7 +20,7 @@ function App() {
         <div className="sidebar-label">MENU PRINCIPAL</div>
         <nav aria-label="Navegação principal">
           <a className="nav-item active" href="/" aria-current="page"><span aria-hidden="true">▦</span> Visão geral</a>
-          <span className="nav-item unavailable" title="Disponível em breve"><span aria-hidden="true">↔</span> Movimentações <small>Em breve</small></span>
+          <a className="nav-item" href="/movimentacoes"><span aria-hidden="true">↔</span> Movimentações</a>
           <span className="nav-item unavailable" title="Disponível em breve"><span aria-hidden="true">▤</span> Relatórios <small>Em breve</small></span>
         </nav>
         <div className="sidebar-bottom"><span className="online-dot" /> Protótipo de demonstração</div>
